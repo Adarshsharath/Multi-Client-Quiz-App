@@ -1,0 +1,8 @@
+flask
+flask-sqlalchemy
+flask-socketio
+flask-jwt-extended
+flask-cors
+flask-bcrypt
+eventlet
+python-dotenv
