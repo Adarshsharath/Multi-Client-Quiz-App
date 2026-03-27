@@ -43,8 +43,8 @@ const HostControl = () => {
       setStats(data);
     });
 
-    socket.on('quizEnded', () => {
-      navigate(`/results/${activeRoom || ''}`);
+    socket.on('quizEnded', (data) => {
+      navigate(`/results/${activeRoom || ''}`, { state: { finalLeaderboard: data.leaderboard } });
     });
 
     return () => {

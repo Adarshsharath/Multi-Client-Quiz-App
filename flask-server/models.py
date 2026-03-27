@@ -58,6 +58,8 @@ class Room(db.Model):
     status = db.Column(db.String(20), default='waiting') # waiting, active, paused, ended
     question_start_time = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    players = db.relationship('RoomPlayer', backref='room', lazy=True, cascade="all, delete-orphan")
 
 class RoomPlayer(db.Model):
     id = db.Column(db.Integer, primary_key=True)

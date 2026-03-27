@@ -16,11 +16,9 @@ const QuizPlayer = () => {
   const [questionData, setQuestionData] = useState(null);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [feedback, setFeedback] = useState(null);
-  const [timeLeft, setTimeLeft] = useState(15);
   const [score, setScore] = useState(0);
   const [leaderboard, setLeaderboard] = useState([]);
   
-  const timerRef = useRef(null);
   const startTimeRef = useRef(null);
 
   useEffect(() => {
@@ -32,20 +30,7 @@ const QuizPlayer = () => {
       setQuestionData(data);
       setSelectedAnswer(null);
       setFeedback(null);
-      setTimeLeft(data.timeLimit || 15);
       startTimeRef.current = Date.now();
-      
-      // Start local timer for UI
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
     });
 
     // Listen for manual answer reveals (server timer end)
@@ -59,7 +44,7 @@ const QuizPlayer = () => {
     // Listen for leaderboard updates
     socket.on('updateLeaderboard', (data) => {
       setLeaderboard(data.leaderboard);
-      const myStat = data.leaderboard.find(p => p.userId === user.id);
+      const myStat = data.leaderboard.find(p => String(p.userId) === String(user?.id));
       if (myStat) setScore(myStat.score);
     });
 
@@ -74,20 +59,7 @@ const QuizPlayer = () => {
         if (res.currentQuestion) {
           setGameState('question');
           setQuestionData(res.currentQuestion);
-          setTimeLeft(res.currentQuestion.timeLeft);
-          startTimeRef.current = Date.now() - (res.currentQuestion.timeLimit - res.currentQuestion.timeLeft) * 1000;
-
-          // Resume timer
-          if (timerRef.current) clearInterval(timerRef.current);
-          timerRef.current = setInterval(() => {
-            setTimeLeft((prev) => {
-              if (prev <= 1) {
-                clearInterval(timerRef.current);
-                return 0;
-              }
-              return prev - 1;
-            });
-          }, 1000);
+          startTimeRef.current = Date.now();
         }
       } else {
         toast.error('Session lost. Returning to dashboard.');
@@ -100,12 +72,11 @@ const QuizPlayer = () => {
       socket.off('revealAnswer');
       socket.off('updateLeaderboard');
       socket.off('quizEnded');
-      if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [socket, code, user.id, navigate, selectedAnswer]);
 
   const handleAnswerSubmit = (index) => {
-    if (selectedAnswer !== null || timeLeft === 0) return;
+    if (selectedAnswer !== null) return;
 
     const timeTaken = (Date.now() - startTimeRef.current) / 1000;
     setSelectedAnswer(index);
@@ -156,30 +127,11 @@ const QuizPlayer = () => {
             </div>
          </div>
 
-         {/* Timer Circle */}
-         <div className="relative w-24 h-24 flex items-center justify-center">
-            <svg className="w-full h-full transform -rotate-90">
-               <circle
-                cx="48" cy="48" r="40"
-                stroke="currentColor"
-                strokeWidth="8"
-                fill="transparent"
-                className="text-slate-200"
-               />
-               <motion.circle
-                cx="48" cy="48" r="40"
-                stroke="currentColor"
-                strokeWidth="8"
-                fill="transparent"
-                strokeDasharray="251.2"
-                initial={{ strokeDashoffset: 0 }}
-                animate={{ strokeDashoffset: 251.2 * (1 - timeLeft / questionData.timeLimit) }}
-                className={`${timeLeft < 5 ? 'text-red-500' : 'text-blue-600'}`}
-               />
-            </svg>
-            <span className={`absolute text-2xl font-black ${timeLeft < 5 ? 'text-red-600 animate-pulse' : 'text-slate-800'}`}>
-              {timeLeft}
-            </span>
+         <div className="flex items-center justify-center p-4 bg-white rounded-2xl shadow-md border border-slate-100">
+            <p className="text-xs font-black uppercase text-slate-400 flex items-center gap-2">
+               <BrainCircuit className="w-4 h-4 text-blue-600" />
+               Quiz In Progress
+            </p>
          </div>
 
          <div className="bg-white p-4 rounded-2xl shadow-md border border-slate-100 hidden sm:flex items-center gap-3">
@@ -218,7 +170,7 @@ const QuizPlayer = () => {
                     text={option}
                     onClick={() => handleAnswerSubmit(idx)}
                     isSelected={selectedAnswer === idx}
-                    isDisabled={selectedAnswer !== null || timeLeft === 0}
+                    isDisabled={selectedAnswer !== null}
                   />
                 ))}
               </div>

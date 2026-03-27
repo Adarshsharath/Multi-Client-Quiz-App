@@ -294,17 +294,23 @@ def handle_join_room(data):
         'newPlayer': player_name
     }, to=room_code)
     
+    quiz = Quiz.query.get(room.quiz_id)
     current_question = None
     if room.status == 'active' and room.current_question_index >= 0:
-        quiz = Quiz.query.get(room.quiz_id)
         if 0 <= room.current_question_index < len(quiz.questions):
             q = quiz.questions[room.current_question_index]
+            
+            elapsed = 0
+            if room.question_start_time:
+                elapsed = (datetime.utcnow() - room.question_start_time).total_seconds()
+            
             current_question = {
                 "questionIndex": room.current_question_index,
                 "totalQuestions": len(quiz.questions),
                 "question": q.question_text,
                 "options": [q.option_a, q.option_b, q.option_c, q.option_d],
                 "timeLimit": q.time_limit,
+                "timeLeft": max(0, q.time_limit - elapsed),
                 "points": q.points
             }
 
@@ -316,6 +322,12 @@ def handle_join_room(data):
         "status": room.status,
         "currentQuestion": current_question
     }
+
+@socketio.on('nextQuestion')
+def handle_next_question(data):
+    room_code = data.get('roomCode').upper()
+    advance_question(room_code)
+    return {"success": True}
 
 @socketio.on('startQuiz')
 def handle_start_quiz(data):
@@ -365,8 +377,8 @@ def handle_submit_answer(data):
     points_earned = 0
     
     if is_correct:
-        speed_bonus = max(0, int((question.time_limit - time_taken) / question.time_limit * 50))
-        points_earned = question.points + speed_bonus
+        # Flat 10 points for correct answer as requested
+        points_earned = 10
         player.score += points_earned
         player.correct_answers += 1
         player.streak += 1
@@ -387,35 +399,12 @@ def handle_submit_answer(data):
     db.session.add(submission)
     db.session.commit()
     
-    # Answer stats
-    submissions = Submission.query.filter_by(room_id=room.id, question_index=question_index).all()
-    answer_counts = [0, 0, 0, 0]
-    for s in submissions:
-        if 0 <= s.selected_answer <= 3:
-            answer_counts[s.selected_answer] += 1
-            
-    emit('answerStats', {
-        'questionIndex': question_index,
-        'answerCounts': answer_counts,
-        'totalAnswered': len(submissions),
-        'totalPlayers': len(room.players),
-        'correctAnswer': question.correct_answer
-    }, to=room_code)
-    
+    # Send leaderboard update (silent standings)
     leaderboard = build_leaderboard(room.players)
     emit('updateLeaderboard', {'leaderboard': leaderboard}, to=room_code)
     
-    emit('revealAnswer', {
-        'questionIndex': question_index,
-        'correctAnswer': question.correct_answer,
-        'explanation': question.explanation
-    }, to=room_code)
-    
-    # Check if all answered
-    all_answered = all(p.answered_current_question for p in room.players)
-    if all_answered:
-        # Advance after short delay
-        eventlet.spawn_after(3, advance_question, room_code)
+    # Check if all answered - but DO NOT auto-advance or reveal to everyone yet
+    # This allows every player to finish at their own pace.
         
     return {
         "success": True, 
