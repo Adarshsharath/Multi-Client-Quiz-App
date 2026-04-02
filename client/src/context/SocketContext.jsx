@@ -13,7 +13,7 @@ export const SocketProvider = ({ children }) => {
       auth: { token: token || null },
       transports: ['websocket'],
       secure: true,
-      rejectUnauthorized: false,  // dev only — remove in production
+      rejectUnauthorized: false,  
     });
 
     setSocket(newSocket);
