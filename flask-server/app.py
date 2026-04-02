@@ -234,16 +234,21 @@ from flask_jwt_extended import decode_token
 @socketio.on('connect')
 def handle_connect(auth=None):
     print(f"Client connected with auth: {auth}")
-    if auth and 'token' in auth:
+    if auth and 'token' in auth and auth['token']:
         try:
-            decoded = decode_token(auth['token'])
+            token = auth['token']
+            # Fix: ensure token is a string
+            if isinstance(token, bytes):
+                token = token.decode('utf-8')
+            decoded = decode_token(token)
             user_id = decoded['sub']
-            # Store user_id in session for subsequent events
             from flask import session
             session['user_id'] = user_id
             print(f"Socket authenticated for user {user_id}")
         except Exception as e:
             print(f"Socket auth failed: {e}")
+    else:
+        print("Socket connected without auth (guest)")
 
 @socketio.on('createRoom')
 def handle_create_room(data):
@@ -475,9 +480,26 @@ def end_quiz(room):
     }, to=room.room_code)
 
 if __name__ == '__main__':
+    import ssl
+    import os
+    import eventlet.green.ssl as eventlet_ssl
+
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
     with app.app_context():
         db.create_all()
+
     print("\n🚀 Quiz Platform Server Starting...")
-    print("📍 URL: http://localhost:5000")
+    print("📍 URL: https://localhost:5000")
     print("✨ Socket.io: Enabled")
-    socketio.run(app, debug=True, port=5000)
+    print("🔒 SSL: Enabled")
+
+    listener = eventlet.listen(('0.0.0.0', 5000))
+    ssl_listener = eventlet_ssl.wrap_socket(
+        listener,
+        certfile=os.path.join(BASE_DIR, 'cert.pem'),
+        keyfile=os.path.join(BASE_DIR, 'key.pem'),
+        server_side=True
+    )
+
+    eventlet.wsgi.server(ssl_listener, app)
