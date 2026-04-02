@@ -11,6 +11,9 @@ export const SocketProvider = ({ children }) => {
   useEffect(() => {
     const newSocket = io(import.meta.env.VITE_SOCKET_URL, {
       auth: { token: token || null },
+      transports: ['websocket'],
+      secure: true,
+      rejectUnauthorized: false,  
     });
 
     setSocket(newSocket);
